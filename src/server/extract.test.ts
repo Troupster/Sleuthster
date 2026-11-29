@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {chunkCsv, findPhones, isTheftPost, processPost, toCsvLines} from './extract.ts'
+import {chunkCsv, findPhones, isTheftPost, mentionsPixel, processPost, toCsvLines} from './extract.ts'
 
 const post = {
   id: 't3_x',
+  subreddit: 'GooglePixel',
   title: 'Missing Pixel 11 Pro in FedEx shipment',
   body: 'Ordered from Google Store Nov 20. Shipped from Fort Worth, TX on 11/21, went through MEMPHIS, TN then Denver, CO. Delivered Nov 25 at 2:14 pm, box was empty. Tracking 123456789012',
   author: 'opuser',
@@ -42,6 +43,14 @@ test('weights and non-places', () => {
   )
   assert.equal(rows[0]?.['Weights mentioned'], '2 lb, 10.4 oz')
   assert.equal(rows[0]?.['Detailed routing'], 'Niles, IL')
+})
+
+test('general subreddit filter and follow-ups', () => {
+  assert.equal(mentionsPixel('FedEx stole my package', 'It was a laptop'), false)
+  assert.equal(mentionsPixel('FedEx stole my package', 'My P11 Pro from the Google Store'), true)
+  const rows = processPost(post, comments)
+  assert.equal(rows[0]?.Subreddit, 'GooglePixel')
+  assert.match(rows[0]?.Text ?? '', /\[Follow-up comments\] Update: last scan was Henderson, CO/)
 })
 
 test('phone names', () => {

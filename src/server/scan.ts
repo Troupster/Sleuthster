@@ -4,7 +4,9 @@ import {reddit, redis, scheduler} from '@devvit/web/server'
 import type {Comment, Post} from '@devvit/web/server'
 import {
   chunkCsv,
+  GENERAL_QUERIES,
   isTheftPost,
+  mentionsPixel,
   processPost,
   type RawComment,
   type RawPost,
@@ -13,7 +15,24 @@ import {
   toCsvLines,
 } from './extract.ts'
 
-export const TARGET_SUBREDDIT = 'GooglePixel'
+/** Pixel subreddits get the full query list; general ones only keep posts that mention a Pixel. */
+export const PIXEL_SUBREDDITS: readonly string[] = ['GooglePixel', 'pixel_phones']
+export const GENERAL_SUBREDDITS: readonly string[] = ['GoogleFi', 'FedEx', 'UPS']
+
+type Step = {subreddit: string; query: string | undefined; pixelOnly: boolean}
+
+/** One step per subreddit for its newest posts, then one per search query. */
+export const STEPS: readonly Step[] = [
+  ...PIXEL_SUBREDDITS.flatMap(subreddit => [
+    {subreddit, query: undefined, pixelOnly: false},
+    ...SEARCH_QUERIES.map(query => ({subreddit, query, pixelOnly: false})),
+  ]),
+  ...GENERAL_SUBREDDITS.flatMap(subreddit => [
+    {subreddit, query: undefined, pixelOnly: true},
+    ...GENERAL_QUERIES.map(query => ({subreddit, query, pixelOnly: true})),
+  ]),
+]
+const ALL_SUBREDDITS = [...PIXEL_SUBREDDITS, ...GENERAL_SUBREDDITS].map(s => `r/${s}`).join(', ')
 export const DAYS_BACK = 30
 export const TICK_JOB = 'scan-tick'
 export const WIKI_PAGE = 'sleuthster'
@@ -35,7 +54,7 @@ export type ScanState = {
   startedMs: number
   lastTickMs: number
   cutoffMs: number
-  /** 0 = newest-posts sweep, 1..n = search queries. */
+  /** Index into STEPS. */
   step: number
   postsFound: number
   postsRead: number
@@ -82,10 +101,9 @@ export async function startScan(homeSubreddit: string): Promise<void> {
 
 export function describe(state: ScanState | undefined): string {
   if (!state) return 'No scan has been run yet.'
-  const total = SEARCH_QUERIES.length + 1
   switch (state.phase) {
     case 'search':
-      return `Searching r/${TARGET_SUBREDDIT}: step ${state.step}/${total}, ${state.postsFound} threads so far.`
+      return `Searching r/${STEPS[state.step]?.subreddit ?? ''}: step ${state.step + 1}/${STEPS.length}, ${state.postsFound} threads so far.`
     case 'comments':
       return `Reading comments: ${state.postsRead}/${state.postsFound} threads, ${state.rowCount} reports.`
     case 'write':
@@ -97,9 +115,10 @@ export function describe(state: ScanState | undefined): string {
   }
 }
 
-function toRawPost(post: Post): RawPost {
+function toRawPost(post: Post, subreddit: string): RawPost {
   return {
     id: post.id,
+    subreddit: post.subredditName || subreddit,
     title: post.title,
     body: post.body ?? '',
     author: post.authorName || '[deleted]',
@@ -108,13 +127,14 @@ function toRawPost(post: Post): RawPost {
   }
 }
 
-async function keepMatches(posts: readonly Post[], state: ScanState): Promise<void> {
+async function keepMatches(posts: readonly Post[], state: ScanState, step: Step): Promise<void> {
   const fields: Record<string, string> = {}
   const todo: Record<string, string> = {}
   for (const post of posts) {
-    const raw = toRawPost(post)
+    const raw = toRawPost(post, step.subreddit)
     if (raw.createdMs < state.cutoffMs) continue
     if (!isTheftPost(raw.title, raw.body)) continue
+    if (step.pixelOnly && !mentionsPixel(raw.title, raw.body)) continue
     fields[raw.id] = JSON.stringify(raw)
     todo[raw.id] = '0'
   }
@@ -132,29 +152,22 @@ async function keepMatches(posts: readonly Post[], state: ScanState): Promise<vo
 }
 
 async function searchStep(state: ScanState): Promise<void> {
-  if (state.step === 0) {
-    const posts = await reddit
-      .getNewPosts({subredditName: TARGET_SUBREDDIT, limit: 300, pageSize: 100})
-      .all()
-    await keepMatches(posts, state)
-  } else {
-    const query = SEARCH_QUERIES[state.step - 1]
-    if (query) {
-      const posts = await reddit
-        .searchPosts({
-          query,
-          subredditName: TARGET_SUBREDDIT,
+  const step = STEPS[state.step]
+  if (step) {
+    const listing = step.query
+      ? reddit.searchPosts({
+          query: step.query,
+          subredditName: step.subreddit,
           sort: 'new',
           timeframe: DAYS_BACK > 31 ? 'year' : 'month',
           limit: 100,
           pageSize: 100,
         })
-        .all()
-      await keepMatches(posts, state)
-    }
+      : reddit.getNewPosts({subredditName: step.subreddit, limit: 300, pageSize: 100})
+    await keepMatches(await listing.all(), state, step)
   }
   state.step += 1
-  if (state.step > SEARCH_QUERIES.length) state.phase = 'comments'
+  if (state.step >= STEPS.length) state.phase = 'comments'
 }
 
 function flatten(comments: readonly Comment[], out: RawComment[]): void {
@@ -259,7 +272,7 @@ async function writeStep(state: ScanState): Promise<void> {
   const index = [
     '# Sleuthster scan results',
     '',
-    `Scanned r/${TARGET_SUBREDDIT}, last ${DAYS_BACK} days. Finished ${new Date().toISOString()}.`,
+    `Scanned ${ALL_SUBREDDITS}, last ${DAYS_BACK} days. Finished ${new Date().toISOString()}.`,
     '',
     `**${ordered.length} reports** (${threads} threads, ${ordered.length - threads} victim comments).`,
     '',
@@ -301,7 +314,7 @@ export async function tick(): Promise<void> {
     // A failed search step is skipped; a failed write ends the scan.
     if (state.phase === 'search') {
       state.step += 1
-      if (state.step > SEARCH_QUERIES.length) state.phase = 'comments'
+      if (state.step >= STEPS.length) state.phase = 'comments'
     } else if (state.phase === 'write') {
       state.phase = 'error'
     }

@@ -53,8 +53,25 @@ const NOT_A_CITY = new Set([
   'I', 'The', 'My', 'It', 'In', 'On', 'At', 'To', 'From', 'And', 'But', 'So', 'Was', 'Is',
 ])
 
+/** Extra searches for subreddits that are not about Pixels, where a plain "stolen" would match everything. */
+export const GENERAL_QUERIES: readonly string[] = [
+  'pixel empty box',
+  'pixel stolen',
+  'pixel missing',
+  'google store empty box',
+  'google pixel',
+]
+
+const PIXEL_RE = /pixel|google store|google fi|\bp\d{1,2}\s?(pro|a|xl)\b/i
+
+/** True when the text is about a Google device; used to filter general subreddits. */
+export function mentionsPixel(title: string, body: string): boolean {
+  return PIXEL_RE.test(`${title}\n${body}`)
+}
+
 export type RawPost = {
   id: string
+  subreddit: string
   title: string
   body: string
   author: string
@@ -83,6 +100,7 @@ export const COLUMNS = [
   'Tracking number',
   'Notes',
   'Report type',
+  'Subreddit',
   'Posted',
   'Thread title',
   'Dates mentioned',
@@ -166,6 +184,7 @@ function link(permalink: string): string {
 
 export function makeRow(
   kind: 'post' | 'comment',
+  subreddit: string,
   permalink: string,
   author: string,
   createdMs: number,
@@ -186,6 +205,7 @@ export function makeRow(
     'Tracking number': uniq([...text.matchAll(TRACKING_RE)].map(m => m[0])).join(', '),
     Notes: '',
     'Report type': kind,
+    Subreddit: subreddit,
     Posted: utc(createdMs),
     'Thread title': title,
     'Dates mentioned': uniq([...text.matchAll(DATE_RE)].map(m => m[0].trim())).join(', '),
@@ -200,13 +220,15 @@ export function processPost(post: RawPost, comments: readonly RawComment[]): Row
     .filter(c => c.author === post.author && c.author !== '[deleted]')
     .map(c => c.body)
   const merged = own.length ? `${post.body}\n${own.join('\n')}` : post.body
-  const op = makeRow('post', post.permalink, post.author, post.createdMs, post.title, merged)
-  op.Text = post.body.replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT)
+  const op = makeRow('post', post.subreddit, post.permalink, post.author, post.createdMs, post.title, merged)
+  // Keep the author's own follow-up comments with the post text; they often hold the tracking details.
+  const withFollowUps = own.length ? `${post.body} [Follow-up comments] ${own.join(' | ')}` : post.body
+  op.Text = withFollowUps.replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT)
   const rows = [op]
   for (const c of comments) {
     if (c.author === post.author || c.author === 'AutoModerator') continue
     if (isVictimComment(c.body)) {
-      rows.push(makeRow('comment', c.permalink, c.author, c.createdMs, post.title, c.body))
+      rows.push(makeRow('comment', post.subreddit, c.permalink, c.author, c.createdMs, post.title, c.body))
     }
   }
   return rows

@@ -10,7 +10,7 @@
     "items": [
       {
         "label": "Sleuthster: start scan",
-        "description": "Scan r/GooglePixel for Pixel shipping-theft reports from the last 30 days.",
+        "description": "Scan Pixel and carrier subreddits for Pixel shipping-theft reports from the last 30 days.",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/start-scan"
