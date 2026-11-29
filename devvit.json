@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "sleuthster",
+  "server": {},
+  "permissions": {
+    "reddit": {"enable": true, "scope": "moderator"},
+    "redis": true
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Sleuthster: start scan",
+        "description": "Scan r/GooglePixel for Pixel shipping-theft reports from the last 30 days.",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/start-scan"
+      },
+      {
+        "label": "Sleuthster: status",
+        "description": "Show scan progress, resume a stalled scan, or open the results.",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/status"
+      }
+    ]
+  },
+  "scheduler": {
+    "tasks": {
+      "scan-tick": {"endpoint": "/internal/scheduler/scan-tick"}
+    }
+  },
+  "scripts": {
+    "build": "npm run build",
+    "dev": "npm run watch"
+  }
+}

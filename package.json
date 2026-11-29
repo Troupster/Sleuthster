@@ -1,0 +1,28 @@
+{
+  "private": true,
+  "name": "sleuthster",
+  "version": "0.1.0",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild --bundle --log-level=warning --sourcemap=linked --target=es2023 --format=cjs --outdir=dist/server --platform=node src/server/index.ts",
+    "watch": "npm run build -- --watch=forever",
+    "check": "tsc --noEmit -p .",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test src/server/extract.test.ts && vitest run",
+    "login": "devvit login",
+    "playtest": "devvit playtest",
+    "upload": "npm run build && devvit upload"
+  },
+  "devDependencies": {
+    "@devvit/test": "^0.15.4",
+    "@devvit/web": "0.15.4",
+    "@types/node": "24.19.2",
+    "devvit": "0.15.4",
+    "esbuild": "0.28.2",
+    "typescript": "5.8.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

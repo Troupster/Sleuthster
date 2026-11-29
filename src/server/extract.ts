@@ -1,0 +1,234 @@
+// Pure text extraction: no Reddit or Devvit imports, so it can be unit-tested.
+
+export const SEARCH_QUERIES: readonly string[] = [
+  'empty box',
+  'stolen',
+  'stolen shipping',
+  'missing from box',
+  'missing phone',
+  'FedEx empty',
+  'FedEx stolen',
+  'never arrived',
+  'no phone in box',
+  'tampered',
+  'theft',
+  'box was empty',
+]
+
+const THEFT_RE =
+  /empty box|box (was|is|came|arrived) empty|stolen|stole\b|theft|thief|thieves|missing (from|phone|pixel|device)|phone (was|is) missing|no phone|never arrived|never (got|received)|tamper|resealed|re-sealed|nothing (inside|in the box)|without (the|a) phone|box only/i
+const CONTEXT_RE =
+  /pixel|phone|fedex|ups\b|usps|dhl|ontrac|google store|order|deliver|shipment|shipping|package/i
+const FIRST_PERSON_RE =
+  /\b(my|mine|me too|same (thing|here|boat|issue|problem)|happened to me|i (also |just |too )?(got|received|ordered|opened|had)|i'm|i am|we (got|received|ordered))\b/i
+
+const PHONE_RE =
+  /pixel\s*(\d{1,2}a?)\b\s*(?:(pro\s*xl|pro\s*fold|pro|xl|fold)\b)?|\b(p\d{1,2}\s*pro\s*xl|p\d{1,2}\s*pro|p\d{1,2}a?)\b/gi
+const SHIPPERS: readonly (readonly [string, RegExp])[] = [
+  ['FedEx', /fed\s?ex/i],
+  ['UPS', /\bUPS\b/],
+  ['USPS', /\busps\b|postal service/i],
+  ['DHL', /\bdhl\b/i],
+  ['OnTrac', /\bontrac\b/i],
+  ['Amazon', /amazon logistics|\bAMZL\b/i],
+  ['Purolator', /purolator/i],
+  ['DPD', /\bDPD\b/],
+]
+const STATES =
+  'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|' +
+  'NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|ON|QC|BC|AB|MB|SK|NS|NB'
+// "Memphis, TN" / "FORT WORTH, TX" / "Salt Lake City UT"
+const LOCATION_RE = new RegExp(
+  `\\b([A-Z][A-Za-z.'-]+(?:[ ][A-Z][A-Za-z.'-]+){0,2}),?[ ](${STATES})\\b`,
+  'g',
+)
+const TRACKING_RE = /\b(1Z[0-9A-Z]{16}|9[2-5]\d{20}|\d{22}|\d{20}|\d{15}|\d{12})\b/g
+const DATE_RE =
+  /\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?:\s+(?:at\s+)?\d{1,2}:\d{2}\s*(?:am|pm)?)?/gi
+const NOT_A_CITY = new Set([
+  'I', 'The', 'My', 'It', 'In', 'On', 'At', 'To', 'From', 'And', 'But', 'So', 'Was', 'Is',
+])
+
+export type RawPost = {
+  id: string
+  title: string
+  body: string
+  author: string
+  createdMs: number
+  permalink: string
+}
+
+export type RawComment = {
+  id: string
+  author: string
+  body: string
+  createdMs: number
+  permalink: string
+}
+
+export const COLUMNS = [
+  'Reddit thread',
+  'Reddit username',
+  'Phone',
+  'Shipper',
+  'Origin',
+  'Destination',
+  'Origin time',
+  'Destination time',
+  'Detailed routing',
+  'Tracking number',
+  'Notes',
+  'Report type',
+  'Posted',
+  'Thread title',
+  'Dates mentioned',
+  'Text',
+] as const
+
+export type Row = Record<(typeof COLUMNS)[number], string>
+
+function uniq(items: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of items) {
+    const key = item.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      out.push(item)
+    }
+  }
+  return out
+}
+
+function titleCase(s: string): string {
+  return s.toLowerCase().replace(/(^|[\s.'-])([a-z])/g, (_m, sep: string, ch: string) => sep + ch.toUpperCase())
+}
+
+export function findPhones(text: string): string[] {
+  const found: string[] = []
+  for (const m of text.matchAll(PHONE_RE)) {
+    if (m[1]) {
+      let name = `Pixel ${m[1].toLowerCase()}`
+      if (m[2]) {
+        name += ` ${titleCase(m[2].replace(/\s+/g, ' ')).replace('Xl', 'XL')}`
+      }
+      found.push(name)
+    } else if (m[3]) {
+      const short = m[3].replace(/\s+/g, ' ').slice(1)
+      found.push(`Pixel ${titleCase(short).replace('Xl', 'XL')}`)
+    }
+  }
+  const all = uniq(found)
+  // Drop "Pixel 11" when "Pixel 11 Pro" is also present.
+  const specific = all.filter(f => !all.some(o => o !== f && o.startsWith(`${f} `)))
+  return specific.length ? specific : all
+}
+
+export function findShippers(text: string): string[] {
+  return SHIPPERS.filter(([, rx]) => rx.test(text)).map(([name]) => name)
+}
+
+export function findLocations(text: string): string[] {
+  const locs: string[] = []
+  for (const m of text.matchAll(LOCATION_RE)) {
+    let words = (m[1] ?? '').split(' ')
+    if (words[0] && NOT_A_CITY.has(words[0])) words = words.slice(1)
+    if (!words.length) continue
+    locs.push(`${titleCase(words.join(' '))}, ${m[2]}`)
+  }
+  return uniq(locs)
+}
+
+export function isTheftPost(title: string, body: string): boolean {
+  const text = `${title}\n${body}`
+  return THEFT_RE.test(text) && CONTEXT_RE.test(text)
+}
+
+export function isVictimComment(body: string): boolean {
+  return body.length > 40 && THEFT_RE.test(body) && FIRST_PERSON_RE.test(body)
+}
+
+function utc(ms: number): string {
+  if (!ms) return ''
+  return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+}
+
+function link(permalink: string): string {
+  return permalink.startsWith('http') ? permalink : `https://www.reddit.com${permalink}`
+}
+
+export function makeRow(
+  kind: 'post' | 'comment',
+  permalink: string,
+  author: string,
+  createdMs: number,
+  title: string,
+  text: string,
+): Row {
+  const both = `${title}\n${text}`
+  return {
+    'Reddit thread': link(permalink),
+    'Reddit username': author || '[deleted]',
+    Phone: findPhones(both).join(', '),
+    Shipper: findShippers(both).join(', '),
+    Origin: '',
+    Destination: '',
+    'Origin time': '',
+    'Destination time': '',
+    'Detailed routing': findLocations(text).join(' > '),
+    'Tracking number': uniq([...text.matchAll(TRACKING_RE)].map(m => m[0])).join(', '),
+    Notes: '',
+    'Report type': kind,
+    Posted: utc(createdMs),
+    'Thread title': title,
+    'Dates mentioned': uniq([...text.matchAll(DATE_RE)].map(m => m[0].trim())).join(', '),
+    Text: text.replace(/\s+/g, ' ').trim().slice(0, 800),
+  }
+}
+
+/** One row for the post (with the author's own follow-up comments folded in) plus one per victim comment. */
+export function processPost(post: RawPost, comments: readonly RawComment[]): Row[] {
+  const own = comments
+    .filter(c => c.author === post.author && c.author !== '[deleted]')
+    .map(c => c.body)
+  const merged = own.length ? `${post.body}\n${own.join('\n')}` : post.body
+  const op = makeRow('post', post.permalink, post.author, post.createdMs, post.title, merged)
+  op.Text = post.body.replace(/\s+/g, ' ').trim().slice(0, 800)
+  const rows = [op]
+  for (const c of comments) {
+    if (c.author === post.author || c.author === 'AutoModerator') continue
+    if (isVictimComment(c.body)) {
+      rows.push(makeRow('comment', c.permalink, c.author, c.createdMs, post.title, c.body))
+    }
+  }
+  return rows
+}
+
+function csvCell(value: string): string {
+  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+export function toCsvLines(rows: readonly Row[]): string[] {
+  const lines = [COLUMNS.join(',')]
+  for (const row of rows) lines.push(COLUMNS.map(col => csvCell(row[col])).join(','))
+  return lines
+}
+
+/** Splits CSV lines into chunks under maxChars, repeating the header in each chunk. */
+export function chunkCsv(lines: readonly string[], maxChars: number): string[][] {
+  const header = lines[0] ?? ''
+  const chunks: string[][] = []
+  let current: string[] = [header]
+  let size = header.length
+  for (const line of lines.slice(1)) {
+    if (current.length > 1 && size + line.length + 5 > maxChars) {
+      chunks.push(current)
+      current = [header]
+      size = header.length
+    }
+    current.push(line)
+    size += line.length + 5
+  }
+  chunks.push(current)
+  return chunks
+}

@@ -69,7 +69,7 @@ FIRST_PERSON_RE = re.compile(
 )
 
 PHONE_RE = re.compile(
-    r"pixel\s*(\d{1,2}a?)\s*(pro\s*xl|pro\s*fold|pro|xl|fold|a)?|\b(p\d{1,2}\s*pro\s*xl|p\d{1,2}\s*pro|p\d{1,2}a?)\b",
+    r"pixel\s*(\d{1,2}a?)\b\s*(?:(pro\s*xl|pro\s*fold|pro|xl|fold)\b)?|\b(p\d{1,2}\s*pro\s*xl|p\d{1,2}\s*pro|p\d{1,2}a?)\b",
     re.I,
 )
 SHIPPERS = [
@@ -205,8 +205,7 @@ def find_phones(text):
         if m.group(1):
             name = "Pixel " + m.group(1)
             if m.group(2):
-                variant = re.sub(r"\s+", " ", m.group(2)).title().replace("Xl", "XL")
-                name += variant if variant == "a" else " " + variant
+                name += " " + re.sub(r"\s+", " ", m.group(2)).title().replace("Xl", "XL")
         else:
             short = re.sub(r"\s+", " ", m.group(3)).upper()
             name = "Pixel " + short[1:].title().replace("Xl", "XL")
