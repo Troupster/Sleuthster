@@ -35,6 +35,15 @@ test('extracts post and victim comment rows', () => {
   assert.equal(rows[1]?.['Detailed routing'], 'Memphis, TN > Salt Lake City, UT')
 })
 
+test('weights and non-places', () => {
+  const rows = processPost(
+    {...post, body: 'Label says 2 lb but it weighs 10.4 oz. Stolen phone. Case ID 123, picked up Niles, IL'},
+    [],
+  )
+  assert.equal(rows[0]?.['Weights mentioned'], '2 lb, 10.4 oz')
+  assert.equal(rows[0]?.['Detailed routing'], 'Niles, IL')
+})
+
 test('phone names', () => {
   assert.deepEqual(findPhones('my pixel 10a and Pixel 11 Pro Fold'), ['Pixel 10a', 'Pixel 11 Pro Fold'])
 })

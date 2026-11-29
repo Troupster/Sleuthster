@@ -45,6 +45,10 @@ const LOCATION_RE = new RegExp(
 const TRACKING_RE = /\b(1Z[0-9A-Z]{16}|9[2-5]\d{20}|\d{22}|\d{20}|\d{15}|\d{12})\b/g
 const DATE_RE =
   /\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?:\s+(?:at\s+)?\d{1,2}:\d{2}\s*(?:am|pm)?)?/gi
+const WEIGHT_RE = /\b\d+(?:\.\d+)?\s?(?:lbs?|pounds?|oz|ounces?|kg|g|grams?)\b/gi
+/** Phrases that look like "City, ST" but are not places. */
+const NOT_A_PLACE = new Set(['case, id', 'caller, id', 'apple, id', 'order, id', 'us, nc', 'us., nc'])
+const TEXT_LIMIT = 6000
 const NOT_A_CITY = new Set([
   'I', 'The', 'My', 'It', 'In', 'On', 'At', 'To', 'From', 'And', 'But', 'So', 'Was', 'Is',
 ])
@@ -82,6 +86,7 @@ export const COLUMNS = [
   'Posted',
   'Thread title',
   'Dates mentioned',
+  'Weights mentioned',
   'Text',
 ] as const
 
@@ -134,7 +139,9 @@ export function findLocations(text: string): string[] {
     let words = (m[1] ?? '').split(' ')
     if (words[0] && NOT_A_CITY.has(words[0])) words = words.slice(1)
     if (!words.length) continue
-    locs.push(`${titleCase(words.join(' '))}, ${m[2]}`)
+    const place = `${titleCase(words.join(' '))}, ${m[2]}`
+    if (NOT_A_PLACE.has(place.toLowerCase())) continue
+    locs.push(place)
   }
   return uniq(locs)
 }
@@ -182,7 +189,8 @@ export function makeRow(
     Posted: utc(createdMs),
     'Thread title': title,
     'Dates mentioned': uniq([...text.matchAll(DATE_RE)].map(m => m[0].trim())).join(', '),
-    Text: text.replace(/\s+/g, ' ').trim().slice(0, 800),
+    'Weights mentioned': uniq([...text.matchAll(WEIGHT_RE)].map(m => m[0].trim())).join(', '),
+    Text: text.replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT),
   }
 }
 
@@ -193,7 +201,7 @@ export function processPost(post: RawPost, comments: readonly RawComment[]): Row
     .map(c => c.body)
   const merged = own.length ? `${post.body}\n${own.join('\n')}` : post.body
   const op = makeRow('post', post.permalink, post.author, post.createdMs, post.title, merged)
-  op.Text = post.body.replace(/\s+/g, ' ').trim().slice(0, 800)
+  op.Text = post.body.replace(/\s+/g, ' ').trim().slice(0, TEXT_LIMIT)
   const rows = [op]
   for (const c of comments) {
     if (c.author === post.author || c.author === 'AutoModerator') continue

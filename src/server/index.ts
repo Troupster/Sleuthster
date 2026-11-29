@@ -25,7 +25,7 @@ async function menuStatus(): Promise<UiResponse> {
   if (state?.phase === 'done') {
     return {
       showToast: {text: describe(state), appearance: 'success'},
-      navigateTo: `https://www.reddit.com/r/${state.homeSubreddit}/wiki/${WIKI_PAGE}`,
+      navigateTo: `https://old.reddit.com/r/${state.homeSubreddit}/wiki/${WIKI_PAGE}`,
     }
   }
   return {showToast: describe(state)}

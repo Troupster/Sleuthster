@@ -23,7 +23,8 @@ There are two versions in this repository:
 3. Pulls out, for the poster and for each commenter reporting their own missing phone:
    username, phone model, carrier, tracking numbers, and every "City, ST" mentioned, in order.
 4. Writes the result as CSV to wiki pages in the subreddit the app is installed in:
-   `sleuthster` (summary) and `sleuthster/csv1`, `csv2`, ... (the data).
+   `sleuthster` (summary) and `sleuthster/csv1`, `csv2`, ... (the data). These are in the
+   original wiki, so open them on old.reddit.com.
 
 Data kept: scan progress and the extracted rows, in the app's Redis storage for that
 installation, overwritten by the next scan. Nothing is sent outside Reddit.
@@ -38,7 +39,7 @@ npx devvit playtest      # installs it there and streams logs
 ```
 
 If `upload` says the app does not exist, run `npx devvit init` first and follow the
-browser prompts. If the name `sleuthster` is taken, change `name` in `devvit.json`.
+browser prompts. The app is registered as `sleuthsterdev`; change `name` in `devvit.json` if you register your own.
 
 ## Use
 

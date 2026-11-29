@@ -263,9 +263,13 @@ async function writeStep(state: ScanState): Promise<void> {
     '',
     `**${ordered.length} reports** (${threads} threads, ${ordered.length - threads} victim comments).`,
     '',
-    'CSV pages (copy the code block from each):',
+    'CSV pages (open one, click "edit", and copy everything in the text box):',
     '',
-    ...chunks.map((_c, i) => `* [CSV part ${i + 1}](/r/${state.homeSubreddit}/wiki/${WIKI_PAGE}/csv${i + 1})`),
+    // These pages live in the original wiki, which only old.reddit.com shows.
+    ...chunks.map(
+      (_c, i) =>
+        `* [CSV part ${i + 1}](https://old.reddit.com/r/${state.homeSubreddit}/wiki/${WIKI_PAGE}/csv${i + 1})`,
+    ),
     '',
     state.errors.length ? `Problems: ${state.errors.length}` : 'No errors.',
     ...state.errors.map(e => `* ${e}`),
