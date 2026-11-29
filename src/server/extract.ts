@@ -234,9 +234,10 @@ export function processPost(post: RawPost, comments: readonly RawComment[]): Row
   return rows
 }
 
-function csvCell(raw: string): string {
+function csvCell(raw: string | undefined): string {
+  // Rows saved by an older version of the app can lack newer columns.
   // Every row must stay on one line: the wiki code block ends at the first unindented line.
-  const value = raw.replace(/\s+/g, ' ').trim()
+  const value = (raw ?? '').replace(/\s+/g, ' ').trim()
   return /[",]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 

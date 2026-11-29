@@ -57,6 +57,14 @@ test('phone names', () => {
   assert.deepEqual(findPhones('my pixel 10a and Pixel 11 Pro Fold'), ['Pixel 10a', 'Pixel 11 Pro Fold'])
 })
 
+test('rows from an older version still export', () => {
+  const [row] = processPost(post, [])
+  const old = {...row} as Record<string, string>
+  delete old.Subreddit
+  const lines = toCsvLines([old as never])
+  assert.equal(lines.length, 2)
+})
+
 test('csv quoting and chunking', () => {
   const lines = toCsvLines(processPost(post, comments))
   assert.equal(lines.length, 3)
