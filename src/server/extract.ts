@@ -204,8 +204,10 @@ export function processPost(post: RawPost, comments: readonly RawComment[]): Row
   return rows
 }
 
-function csvCell(value: string): string {
-  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+function csvCell(raw: string): string {
+  // Every row must stay on one line: the wiki code block ends at the first unindented line.
+  const value = raw.replace(/\s+/g, ' ').trim()
+  return /[",]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 
 export function toCsvLines(rows: readonly Row[]): string[] {

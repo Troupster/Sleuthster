@@ -20,7 +20,7 @@ function comment(id: string, authorName: string, body: string, replies: unknown[
 }
 
 test('full scan writes CSV to the wiki', async ({mocks}) => {
-  const a = post('a', 'FedEx delivered an empty box', 'My Pixel 11 Pro went via Memphis, TN to Denver, CO. Box was empty.', 2)
+  const a = post('a', 'FedEx delivered an empty box', 'My Pixel 11 Pro went via Memphis, TN to Denver, CO. Box was empty.\n11/22/26\n3:42 PM, 11/23/26\n1:06 PM', 2)
   const b = post('b', 'Pixel 11 camera is great', 'Love it', 1)
   const c = post('c', 'Pixel stolen in shipping', 'Old report, phone never arrived', 90)
   const d = post('d', 'Stolen Pixel 11', 'FedEx lost my phone, stolen at Hutchins, TX', 5)
@@ -57,6 +57,7 @@ test('full scan writes CSV to the wiki', async ({mocks}) => {
   expect(state?.rowCount).toBe(4)
   const csv = pages.get('sleuthster/csv1') ?? ''
   expect(csv.split('\n').length).toBe(5)
+  expect(csv.split('\n').every(line => line.startsWith('    '))).toBe(true)
   expect(csv).toContain('user_a')
   expect(csv).toContain('vic2')
   expect(csv).toContain('Comments could not be read')
