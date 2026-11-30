@@ -6,6 +6,7 @@ import {
   chunkCsv,
   GENERAL_QUERIES,
   isTheftPost,
+  PRODUCT_QUERIES,
   mentionsPixel,
   processPost,
   type RawComment,
@@ -18,27 +19,60 @@ import {
 /** Pixel subreddits get the full query list; general ones only keep posts that mention a Pixel. */
 export const PIXEL_SUBREDDITS: readonly string[] = ['GooglePixel', 'pixel_phones']
 export const GENERAL_SUBREDDITS: readonly string[] = ['GoogleFi', 'FedEx', 'UPS']
+/** Other products tracked separately. Posts here need shipping words as well as theft words. */
+export const PRODUCT_SUBREDDITS: readonly (readonly [string, string])[] = [
+  ['SteamDeck', 'Steam Deck'],
+  ['iphone', 'Apple'],
+  ['apple', 'Apple'],
+]
 
-type Step = {subreddit: string; query: string | undefined; pixelOnly: boolean}
+type Step = {
+  subreddit: string
+  query: string | undefined
+  pixelOnly: boolean
+  strict: boolean
+  defaultProduct: string
+}
 
 /** One step per subreddit for its newest posts, then one per search query. */
 export const STEPS: readonly Step[] = [
-  ...PIXEL_SUBREDDITS.flatMap(subreddit => [
-    {subreddit, query: undefined, pixelOnly: false},
-    ...SEARCH_QUERIES.map(query => ({subreddit, query, pixelOnly: false})),
-  ]),
-  ...GENERAL_SUBREDDITS.flatMap(subreddit => [
-    {subreddit, query: undefined, pixelOnly: true},
-    ...GENERAL_QUERIES.map(query => ({subreddit, query, pixelOnly: true})),
-  ]),
+  ...PIXEL_SUBREDDITS.flatMap(subreddit =>
+    [undefined, ...SEARCH_QUERIES].map(query => ({
+      subreddit,
+      query,
+      pixelOnly: false,
+      strict: false,
+      defaultProduct: 'Pixel',
+    })),
+  ),
+  ...GENERAL_SUBREDDITS.flatMap(subreddit =>
+    [undefined, ...GENERAL_QUERIES].map(query => ({
+      subreddit,
+      query,
+      pixelOnly: true,
+      strict: false,
+      defaultProduct: 'Pixel',
+    })),
+  ),
+  ...PRODUCT_SUBREDDITS.flatMap(([subreddit, defaultProduct]) =>
+    [undefined, ...PRODUCT_QUERIES].map(query => ({
+      subreddit,
+      query,
+      pixelOnly: false,
+      strict: true,
+      defaultProduct,
+    })),
+  ),
 ]
-const ALL_SUBREDDITS = [...PIXEL_SUBREDDITS, ...GENERAL_SUBREDDITS].map(s => `r/${s}`).join(', ')
+const ALL_SUBREDDITS = [...PIXEL_SUBREDDITS, ...GENERAL_SUBREDDITS, ...PRODUCT_SUBREDDITS.map(([s]) => s)]
+  .map(s => `r/${s}`)
+  .join(', ')
 export const DAYS_BACK = 30
 export const TICK_JOB = 'scan-tick'
 export const WIKI_PAGE = 'sleuthster'
 
 const TICK_BUDGET_MS = 15_000
-const MAX_COMMENTS_PER_POST = 300
+const MAX_COMMENTS_PER_POST = 500
 const MAX_ATTEMPTS = 2
 const WIKI_CHUNK_CHARS = 300_000
 
@@ -115,10 +149,11 @@ export function describe(state: ScanState | undefined): string {
   }
 }
 
-function toRawPost(post: Post, subreddit: string): RawPost {
+function toRawPost(post: Post, step: Step): RawPost {
   return {
     id: post.id,
-    subreddit: post.subredditName || subreddit,
+    subreddit: post.subredditName || step.subreddit,
+    defaultProduct: step.defaultProduct,
     title: post.title,
     body: post.body ?? '',
     author: post.authorName || '[deleted]',
@@ -131,9 +166,9 @@ async function keepMatches(posts: readonly Post[], state: ScanState, step: Step)
   const fields: Record<string, string> = {}
   const todo: Record<string, string> = {}
   for (const post of posts) {
-    const raw = toRawPost(post, step.subreddit)
+    const raw = toRawPost(post, step)
     if (raw.createdMs < state.cutoffMs) continue
-    if (!isTheftPost(raw.title, raw.body)) continue
+    if (!isTheftPost(raw.title, raw.body, step.strict)) continue
     if (step.pixelOnly && !mentionsPixel(raw.title, raw.body)) continue
     fields[raw.id] = JSON.stringify(raw)
     todo[raw.id] = '0'

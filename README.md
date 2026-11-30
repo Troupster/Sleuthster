@@ -19,7 +19,8 @@ There are two versions in this repository:
 
 1. Looks at the newest posts in r/GooglePixel and r/pixel_phones and runs a dozen searches
    in each ("empty box", "FedEx stolen", ...), limited to the last 30 days. It also checks
-   r/GoogleFi, r/FedEx and r/UPS, keeping only posts that mention a Pixel.
+   r/GoogleFi, r/FedEx and r/UPS, keeping only posts that mention a Pixel, and r/SteamDeck,
+   r/iphone and r/apple for the same kind of report about other products.
 2. Keeps threads that look like shipping-theft reports and reads their comments.
 3. Pulls out, for the poster and for each commenter reporting their own missing phone:
    username, phone model, carrier, tracking numbers, and every "City, ST" mentioned, in order.
@@ -51,8 +52,8 @@ In your playtest subreddit, open the subreddit's "..." menu:
 - **Sleuthster: status** shows progress, restarts a stalled scan, and opens the results
   wiki page when the scan is finished.
 
-To change the subreddits or the time window, edit `PIXEL_SUBREDDITS`, `GENERAL_SUBREDDITS`
-and `DAYS_BACK` at the top of `src/server/scan.ts`.
+To change the subreddits or the time window, edit `PIXEL_SUBREDDITS`, `GENERAL_SUBREDDITS`,
+`PRODUCT_SUBREDDITS` and `DAYS_BACK` at the top of `src/server/scan.ts`.
 
 ## Development
 

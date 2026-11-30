@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {chunkCsv, findPhones, isTheftPost, mentionsPixel, processPost, toCsvLines} from './extract.ts'
+import {
+  chunkCsv,
+  findDevices,
+  findOutcome,
+  findPhones,
+  findProducts,
+  findSellers,
+  isReportComment,
+  isTheftPost,
+  mentionsPixel,
+  processPost,
+  toCsvLines,
+} from './extract.ts'
 
 const post = {
   id: 't3_x',
@@ -51,6 +63,45 @@ test('general subreddit filter and follow-ups', () => {
   const rows = processPost(post, comments)
   assert.equal(rows[0]?.Subreddit, 'GooglePixel')
   assert.match(rows[0]?.Text ?? '', /\[Follow-up comments\] Update: last scan was Henderson, CO/)
+})
+
+test('comments from a data-collection thread are kept', () => {
+  // Structured reply with no theft wording at all.
+  assert.equal(
+    isReportComment('Ship-from: Niles, IL. Route Niles, IL > Chicago, IL > Syracuse, NY. Label 2 lb, box weighed 11 oz.'),
+    true,
+  )
+  // Link text with "stole" followed by an underscore.
+  assert.equal(isReportComment('Add me to your list, mine too: reddit.com/r/GoogleFi/comments/x/fedex_stole_my_phone/'), true)
+  // Someone whose phone arrived.
+  assert.equal(isReportComment('Mine shipped from Niles through FedEx and I received it without incident on the 21st.'), true)
+  assert.equal(isReportComment('Kitchen scale is what I use for cooking, they are cheap.'), false)
+})
+
+test('outcome, products and devices', () => {
+  assert.equal(findOutcome('My box was NOT empty, shipped via UPS'), 'Arrived intact')
+  assert.equal(findOutcome('Opened the box: no phone, only the trade-in kit'), 'Missing')
+  assert.equal(findOutcome('Empty box first; the replacement did arrive intact'), 'Both mentioned')
+  assert.deepEqual(findProducts('My Steam Deck OLED box was empty'), ['Steam Deck'])
+  assert.deepEqual(findProducts('box was empty', 'Apple'), ['Apple'])
+  assert.deepEqual(findDevices('iphone 17 pro max and a steam deck oled'), ['iPhone 17 Pro Max', 'Steam Deck OLED'])
+  assert.equal(isTheftPost('My iPhone was stolen', 'Someone grabbed my phone on the train', true), false)
+  assert.equal(isTheftPost('Empty box', 'FedEx delivered my iPhone box with nothing inside, stolen in transit', true), true)
+})
+
+test('where it was bought', () => {
+  assert.deepEqual(findSellers('Pixel 11 Pro, Google Store, FedEx Ground'), ['Google Store'])
+  assert.deepEqual(findSellers('Ordered through Google Fi, support denied it'), ['Google Fi'])
+  assert.deepEqual(findSellers('I got my 11 Pro XL from Verizon on an upgrade deal'), ['Verizon'])
+  assert.deepEqual(findSellers('FedEx delivered an empty box'), [])
+  const rows = processPost(post, comments)
+  assert.equal(rows[0]?.['Purchased from'], 'Google Store')
+  assert.equal(rows[1]?.['Purchased from'], '')
+})
+
+test('order numbers are not tracking numbers', () => {
+  const rows = processPost({...post, body: 'Stolen phone. Order #: OCFS-SR-100843369262, tracking 123456789012'}, [])
+  assert.equal(rows[0]?.['Tracking number'], '123456789012')
 })
 
 test('phone names', () => {
